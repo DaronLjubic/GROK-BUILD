@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Donau Packaging (sample)",
+    "phone": "+43 1 000 0001",
+    "website": "",
+    "rating": 4.6,
+    "reviews": 128,
+    "address": "Sample address, 1100 Wien",
+    "category": "Packaging supply store"
+  },
+  {
+    "name": "Prater Box Co. (sample)",
+    "phone": "+43 1 000 0002",
+    "website": "",
+    "rating": 4.3,
+    "reviews": 64,
+    "address": "Sample address, 1020 Wien",
+    "category": "Box supplier"
+  },
+  {
+    "name": "Ringstrasse Print & Pack (sample)",
+    "phone": "+43 1 000 0003",
+    "website": "",
+    "rating": 4.8,
+    "reviews": 211,
+    "address": "Sample address, 1030 Wien",
+    "category": "Packaging company"
+  },
+  {
+    "name": "Wienerwald Cartons (sample)",
+    "phone": "+43 1 000 0004",
+    "website": "",
+    "rating": 4.1,
+    "reviews": 37,
+    "address": "Sample address, 1140 Wien",
+    "category": "Corrugated box supplier"
+  }
+]

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch: the AI that phones suppliers for you</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141821; --line: #252b38; --text: #eef1f7; --muted: #8b93a7;
+    --accent: #ff7a1a; --good: #3ddc84; --bad: #ff5d5d; --blue: #5aa9ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 32px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .tag { color: var(--muted); margin-top: 2px; }
+  .pill { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted);
+          font-weight: 600; white-space: nowrap; }
+  .pill.live { color: var(--accent); border-color: var(--accent); }
+  .pill.done { color: var(--good); border-color: var(--good); }
+  form { display: flex; gap: 12px; margin: 26px 0 14px; }
+  input[type=text] { flex: 1; font-size: 20px; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line);
+                     background: var(--panel); color: var(--text); outline: none; }
+  input[type=text]:focus { border-color: var(--accent); }
+  button { font: inherit; font-weight: 700; font-size: 18px; padding: 0 28px; border-radius: 12px; border: 0;
+           background: var(--accent); color: #111; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 30px; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-size: 14px; }
+  .chip b { color: var(--muted); font-weight: 500; margin-right: 6px; }
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; margin-top: 18px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; align-content: start; }
+  .card { background: var(--panel); border: 2px solid var(--line); border-radius: 14px; padding: 16px; min-height: 180px;
+          display: flex; flex-direction: column; gap: 8px; transition: border-color .3s, opacity .3s; }
+  .card.dim { opacity: .45; }
+  .card.ringing { border-color: var(--blue); }
+  .card.calling { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(255,122,26,.12); }
+  .card.quoted { border-color: var(--good); }
+  .card.winner { border-color: var(--good); background: linear-gradient(180deg, rgba(61,220,132,.14), var(--panel)); }
+  .card h3 { margin: 0; font-size: 18px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .status { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  .status.calling { color: var(--accent); } .status.quoted { color: var(--good); }
+  .status.ringing { color: var(--blue); } .status.failed, .status.no_answer { color: var(--bad); }
+  .pulse::before { content: "●"; margin-right: 6px; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .2; } }
+  .tx { font-size: 13px; background: #0e1118; border-radius: 8px; padding: 8px 10px; max-height: 118px; overflow: auto; }
+  .tx div { margin: 2px 0; } .tx .agent { color: var(--accent); } .tx .supplier { color: var(--text); }
+  .price { font-size: 30px; font-weight: 800; }
+  .calllink { font-size: 13px; color: var(--blue); word-break: break-all; }
+  .badge { align-self: flex-start; background: var(--good); color: #062; font-weight: 800; font-size: 12px;
+           padding: 3px 8px; border-radius: 6px; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; height: 520px;
+          display: flex; flex-direction: column; }
+  aside h2 { margin: 0 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  #log { overflow: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; flex: 1; }
+  #log div { padding: 3px 0; border-bottom: 1px dashed #1f2430; }
+  #log .tool { color: var(--blue); } #log .err { color: var(--bad); } #log .thought { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; margin-top: 22px; background: var(--panel); border-radius: 14px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  tr.best td { background: rgba(61,220,132,.12); font-weight: 700; }
+  #winner { display: none; margin-top: 22px; padding: 22px 24px; border-radius: 14px; border: 2px solid var(--good);
+            background: linear-gradient(90deg, rgba(61,220,132,.18), rgba(61,220,132,.04)); }
+  #winner .w1 { font-size: 26px; font-weight: 800; } #winner .w2 { margin-top: 6px; font-size: 18px; }
+  .empty { color: var(--muted); padding: 20px 0; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } aside { height: 300px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Dispatch<span>.</span></h1>
+      <div class="tag">Tell it what you need. It finds suppliers, calls them in parallel, and gets you the best deal.</div>
+    </div>
+    <div id="pill" class="pill">Idle</div>
+  </header>
+
+  <form id="f">
+    <input id="req" type="text" autocomplete="off"
+           value="2,000 printed shipping boxes, 30x20x15 cm, delivered in Vienna by next Friday">
+    <button id="go">Go</button>
+  </form>
+  <div id="chips" class="chips"></div>
+
+  <div class="grid">
+    <div>
+      <div id="cards" class="cards"><div class="empty">Suppliers will appear here.</div></div>
+      <div id="winner"><div class="w1"></div><div class="w2"></div></div>
+      <table id="cmp" style="display:none">
+        <thead><tr><th>Supplier</th><th>Price</th><th>In stock</th><th>Delivery</th><th>Notes</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <aside><h2>Agent log</h2><div id="log"></div></aside>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let S = { suppliers: {}, order: [], winner: null };
+let es = null;
+
+const STATUS_TEXT = { pending: "Found", ringing: "Ringing…", calling: "On the call", quoted: "Quote in",
+                      no_answer: "No answer", failed: "Call failed" };
+
+function log(text, cls = "") {
+  const d = document.createElement("div");
+  d.className = cls; d.textContent = new Date().toLocaleTimeString().slice(0, 8) + "  " + text;
+  $("#log").appendChild(d); $("#log").scrollTop = 1e9;
+}
+
+function setPill(status, msg) {
+  const p = $("#pill");
+  p.textContent = msg || status;
+  p.className = "pill " + (status === "done" ? "done" : status === "failed" ? "" : "live");
+}
+
+function renderCards() {
+  const el = $("#cards");
+  if (!S.order.length) { el.innerHTML = '<div class="empty">Suppliers will appear here.</div>'; return; }
+  const anySelected = S.order.some(id => S.suppliers[id].selected);
+  el.innerHTML = S.order.map(id => {
+    const s = S.suppliers[id];
+    const st = s.call_status || "pending";
+    const isWin = S.winner && S.winner.supplier_id === id;
+    const cls = ["card", st, isWin ? "winner" : "", anySelected && !s.selected ? "dim" : ""].join(" ");
+    const info = s.info && s.info.products && s.info.products !== "unknown"
+      ? `<div class="meta">${esc(String(s.info.products).slice(0, 110))}</div>` : "";
+    const tx = (s.transcript || []).slice(-6).map(t => `<div class="${t.role}"><b>${t.role === "agent" ? "AI" : "Supplier"}:</b> ${esc(t.text)}</div>`).join("");
+    const q = s.quote ? `<div class="price">€${Math.round(s.quote.price_eur).toLocaleString()}</div>
+      <div class="meta">${s.quote.in_stock ? "In stock" : "Not in stock"} · delivery ${esc(s.quote.delivery_date)}</div>` : "";
+    const link = s.call_url && st === "ringing" && !s.simulated
+      ? `<a class="calllink" href="${esc(s.call_url)}" target="_blank">Answer as this supplier ↗</a>` : "";
+    return `<div class="${cls}">
+      ${isWin ? '<div class="badge">BEST DEAL</div>' : ""}
+      <h3>${esc(s.name)}</h3>
+      <div class="meta">★ ${s.rating || "–"} (${s.reviews || 0}) · ${esc(s.category || "")}</div>
+      ${info}
+      <div class="status ${st} ${st === "calling" || st === "ringing" ? "pulse" : ""}">${STATUS_TEXT[st] || st}</div>
+      ${link}${q}
+      ${tx ? `<div class="tx">${tx}</div>` : ""}
+    </div>`;
+  }).join("");
+  el.querySelectorAll(".tx").forEach(t => t.scrollTop = 1e9);
+}
+
+function renderTable() {
+  const rows = S.order.map(id => S.suppliers[id]).filter(s => s.quote);
+  $("#cmp").style.display = rows.length ? "" : "none";
+  const best = S.winner ? S.winner.supplier_id : null;
+  $("#cmp tbody").innerHTML = rows.sort((a, b) => a.quote.price_eur - b.quote.price_eur).map(s => `
+    <tr class="${s.id === best ? "best" : ""}"><td>${esc(s.name)}</td><td>€${Math.round(s.quote.price_eur).toLocaleString()}</td>
+    <td>${s.quote.in_stock ? "Yes" : "No"}</td><td>${esc(s.quote.delivery_date)}</td><td>${esc(s.quote.notes || "")}</td></tr>`).join("");
+}
+
+function handle(ev) {
+  const sup = ev.supplier_id && S.suppliers[ev.supplier_id];
+  switch (ev.type) {
+    case "status": setPill(ev.status, ev.message); log("▸ " + (ev.message || ev.status)); break;
+    case "spec":
+      $("#chips").innerHTML = Object.entries(ev.spec).filter(([, v]) => v && v.length !== 0)
+        .map(([k, v]) => `<span class="chip"><b>${esc(k.replace("_", " "))}</b>${esc(Array.isArray(v) ? v.join(", ") : v)}</span>`).join("");
+      break;
+    case "tool_call": log(`Grok → ${ev.name}(${Object.values(ev.args || {}).map(v => JSON.stringify(v)).join(", ").slice(0, 90)})`, "tool"); break;
+    case "thought": log("Grok: " + ev.text, "thought"); break;
+    case "error": log("⚠ " + ev.message, "err"); break;
+    case "supplier_found":
+      S.suppliers[ev.supplier.id] = { ...ev.supplier }; S.order.push(ev.supplier.id);
+      log(`Found ${ev.supplier.name} (${ev.source})`); break;
+    case "supplier_enriched": if (sup) sup.info = ev.info; break;
+    case "call_started":
+      if (sup) { sup.selected = true; sup.call_status = "ringing"; sup.call_url = ev.call_url; sup.simulated = ev.simulated; }
+      log(`☎ Calling ${sup ? sup.name : ev.supplier_id}${ev.simulated ? " (simulated)" : ""}`); break;
+    case "call_connected": if (sup) sup.call_status = "calling"; break;
+    case "transcript": if (sup) (sup.transcript ||= []).push({ role: ev.role, text: ev.text }); break;
+    case "quote_received": if (sup) { sup.quote = ev.quote; sup.call_status = "quoted"; }
+      log(`€ Quote from ${sup ? sup.name : ""}: €${ev.quote.price_eur}`); break;
+    case "call_ended": if (sup && ev.call_status !== "quoted") sup.call_status = ev.call_status; break;
+    case "winner":
+      S.winner = ev;
+      $("#winner").style.display = "block";
+      $("#winner .w1").textContent = `🏆 ${ev.name}: €${Math.round(ev.quote.price_eur).toLocaleString()}, delivery ${ev.quote.delivery_date}`;
+      $("#winner .w2").textContent = ev.reason;
+      log("Winner: " + ev.name); break;
+  }
+  renderCards(); renderTable();
+  if (ev.type === "status" && (ev.status === "done" || ev.status === "failed")) $("#go").disabled = false;
+}
+
+function reset() {
+  S = { suppliers: {}, order: [], winner: null };
+  $("#chips").innerHTML = ""; $("#log").innerHTML = ""; $("#winner").style.display = "none";
+  renderCards(); renderTable();
+}
+
+function listen(jobId) {
+  if (es) es.close();
+  es = new EventSource(`/events?job=${jobId}`);
+  es.onopen = () => reset();  // the server replays the full history on every (re)connect
+  es.onmessage = (m) => handle(JSON.parse(m.data));
+}
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const request = $("#req").value.trim();
+  if (!request) return;
+  reset(); $("#go").disabled = true; setPill("parsing", "Starting…");
+  const r = await fetch("/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request }) });
+  const { job_id } = await r.json();
+  history.replaceState(null, "", `?job=${job_id}`);
+  listen(job_id);
+});
+
+// Reopen a running job after a reload: /?job=job_xxxx
+const existing = new URLSearchParams(location.search).get("job");
+if (existing) { $("#go").disabled = true; listen(existing); }
+</script>
+</body>
+</html>

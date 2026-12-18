@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incoming call · Dispatch</title>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+<style>
+  body { margin: 0; min-height: 100vh; background: #0b0d12; color: #eef1f7; display: flex; align-items: center;
+         justify-content: center; font: 16px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .box { width: min(440px, 92vw); text-align: center; }
+  .who { color: #8b93a7; } h1 { margin: 6px 0 4px; font-size: 28px; }
+  .ring { width: 110px; height: 110px; margin: 26px auto; border-radius: 50%; background: #ff7a1a; display: grid;
+          place-items: center; font-size: 46px; animation: ring 1.2s infinite; }
+  @keyframes ring { 0%,100% { box-shadow: 0 0 0 0 rgba(255,122,26,.5); } 50% { box-shadow: 0 0 0 22px rgba(255,122,26,0); } }
+  button { font: inherit; font-weight: 800; font-size: 20px; padding: 14px 34px; border-radius: 999px; border: 0; cursor: pointer; }
+  #answer { background: #3ddc84; color: #062; } #hang { background: #ff5d5d; color: #fff; display: none; margin-top: 14px; }
+  video { width: 100%; border-radius: 14px; background: #141821; margin-top: 16px; display: none; transform: scaleX(-1); }
+  #status { margin-top: 14px; color: #8b93a7; min-height: 22px; }
+  #tx { text-align: left; font-size: 14px; margin-top: 12px; max-height: 180px; overflow: auto; }
+  #tx div { margin: 4px 0; } #tx .a { color: #ff7a1a; }
+  .hint { font-size: 13px; color: #8b93a7; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="who">Incoming call for</div>
+  <h1 id="name">Supplier</h1>
+  <div class="who">from Dispatch AI assistant</div>
+  <div class="ring" id="ringicon">☎</div>
+  <button id="answer">Answer</button>
+  <video id="me" autoplay muted playsinline></video>
+  <button id="hang">Hang up</button>
+  <div id="status"></div>
+  <div id="tx"></div>
+  <div class="hint">You are playing the supplier. Give a price, say whether it's in stock, and a delivery date.
+    Hold a product up to the camera: the AI can see it.</div>
+</div>
+<script>
+const [, , jobId, supplierId] = location.pathname.split("/");
+const $ = (s) => document.querySelector(s);
+let room;
+
+fetch(`/jobs/${jobId}`).then(r => r.json()).then(j => {
+  const s = (j.suppliers || []).find(x => x.id === supplierId);
+  if (s) $("#name").textContent = s.name;
+});
+
+$("#answer").onclick = async () => {
+  $("#answer").disabled = true; $("#status").textContent = "Connecting…";
+  try {
+    const r = await fetch(`/api/call-token?job=${jobId}&supplier=${supplierId}`);
+    if (!r.ok) throw new Error(await r.text());
+    const { url, token } = await r.json();
+    const LK = LivekitClient;
+    room = new LK.Room({ adaptiveStream: true, dynacast: true });
+    room.on(LK.RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === "audio") document.body.appendChild(track.attach());
+    });
+    room.on(LK.RoomEvent.ParticipantConnected, (p) => { $("#status").textContent = "AI assistant joined. Talk normally."; });
+    room.on(LK.RoomEvent.TranscriptionReceived, (segs, p) => {
+      for (const s of segs) {
+        if (!s.final) continue;
+        const d = document.createElement("div");
+        const isMe = p && p.identity === room.localParticipant.identity;
+        d.className = isMe ? "" : "a"; d.textContent = (isMe ? "You: " : "AI: ") + s.text;
+        $("#tx").appendChild(d); $("#tx").scrollTop = 1e9;
+      }
+    });
+    room.on(LK.RoomEvent.Disconnected, () => { $("#status").textContent = "Call ended."; $("#hang").style.display = "none"; });
+    await room.connect(url, token);
+    await room.localParticipant.enableCameraAndMicrophone();
+    const cam = room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
+    if (cam && cam.track) { cam.track.attach($("#me")); $("#me").style.display = "block"; }
+    $("#ringicon").style.display = "none"; $("#answer").style.display = "none"; $("#hang").style.display = "inline-block";
+    $("#status").textContent = "Connected. Waiting for the AI assistant…";
+  } catch (e) {
+    $("#status").textContent = "Could not connect: " + e.message; $("#answer").disabled = false;
+  }
+};
+$("#hang").onclick = () => room && room.disconnect();
+</script>
+</body>
+</html>
