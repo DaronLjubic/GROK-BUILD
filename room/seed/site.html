@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Café Prater Ecke</title>
+<style>
+  :root { --ink: #2b1d14; --cream: #f7efe4; --brown: #6b4226; --gold: #c8923d; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 17px/1.55 Georgia, 'Times New Roman', serif; color: var(--ink); background: var(--cream); }
+  section { padding: 56px 8vw; }
+  h1 { font-size: 46px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 28px; margin: 0 0 18px; }
+  #hero { background: linear-gradient(135deg, #3a2618, #6b4226); color: #fff7ec; padding: 90px 8vw 80px; }
+  #hero p { font-size: 20px; opacity: .9; margin: 0 0 22px; }
+  #hero a, #hero button { display: inline-block; background: var(--gold); color: #1d130c; text-decoration: none;
+    font: 700 16px/1 system-ui, sans-serif; padding: 14px 22px; border-radius: 999px; border: 0; }
+  #hours table { border-collapse: collapse; min-width: 320px; font-family: system-ui, sans-serif; }
+  #hours th, #hours td { text-align: left; padding: 9px 22px 9px 0; border-bottom: 1px solid #e3d5c3; }
+  #hours th { font-weight: 600; }
+  #menu { background: #efe3d3; }
+  #menu ul { list-style: none; padding: 0; margin: 0; font-family: system-ui, sans-serif; }
+  #menu li { display: flex; justify-content: space-between; max-width: 420px; padding: 7px 0; border-bottom: 1px dotted #c9b59b; }
+  #booking form { display: flex; gap: 10px; flex-wrap: wrap; font-family: system-ui, sans-serif; }
+  #booking input { padding: 12px 14px; border: 1px solid #c9b59b; border-radius: 8px; font: inherit; }
+  #booking button { background: var(--brown); color: #fff; border: 0; border-radius: 8px; padding: 12px 18px; font: 700 15px system-ui, sans-serif; }
+  footer { padding: 28px 8vw; font: 14px system-ui, sans-serif; opacity: .7; }
+</style>
+</head>
+<body>
+<main>
+<section id="hero"><h1>Café Prater Ecke</h1><p>Coffee, cake and slow mornings on Praterstraße since 1987.</p></section>
+<section id="hours"><h2>Opening hours</h2><table><tr><th>Monday</th><td>08:00–18:00</td></tr><tr><th>Tuesday</th><td>08:00–18:00</td></tr><tr><th>Wednesday</th><td>08:00–18:00</td></tr><tr><th>Thursday</th><td>08:00–18:00</td></tr><tr><th>Friday</th><td>08:00–20:00</td></tr><tr><th>Saturday</th><td>09:00–20:00</td></tr><tr><th>Sunday</th><td>Closed</td></tr></table></section>
+<section id="menu"><h2>Menu</h2><ul><li><span>Espresso</span><span>€2.80</span></li><li><span>Wiener Melange</span><span>€3.90</span></li><li><span>Apfelstrudel</span><span>€5.20</span></li><li><span>Sachertorte</span><span>€5.80</span></li></ul></section>
+<section id="booking"><h2>Book a table</h2><form><input name="name" placeholder="Your name"><input name="when" placeholder="Day and time"><button type="button">Request a table</button></form></section>
+</main>
+<footer>Café Prater Ecke · Praterstraße, 1020 Wien · a fictional café for the Dispatch demo</footer>
+</body>
+</html>

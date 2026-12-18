@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch · Café Prater Ecke</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Dispatch<span>.</span></div>
+  <div class="project">Café Prater Ecke</div>
+  <div id="role" class="pill"></div>
+  <div id="waiting" class="waiting"></div>
+  <div class="spacer"></div>
+  <div id="model" class="pill dim"></div>
+  <a id="switch" class="link"></a>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="bar">
+      <div id="versions" class="versions"></div>
+      <div class="spacer"></div>
+      <label class="toggle"><input type="checkbox" id="compare"> Before / after</label>
+      <button id="approve" class="primary hidden">Approve</button>
+    </div>
+    <div id="approved" class="approved hidden"></div>
+    <div id="frames" class="frames">
+      <figure id="beforeFig" class="hidden"><figcaption id="beforeCap"></figcaption><iframe id="before" sandbox title="Earlier version"></iframe></figure>
+      <figure><figcaption id="afterCap"></figcaption><iframe id="after" sandbox title="Selected version"></iframe></figure>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div id="clientPanel" class="hidden">
+      <div class="card">
+        <h3>Ask for a change</h3>
+        <textarea id="requestText" rows="3">Open Sundays from 09:00 to 14:00 and add a Reserve a table button that takes visitors to our booking section.</textarea>
+        <button id="sendRequest" class="primary">Send to the team</button>
+      </div>
+      <div class="card">
+        <h3>Comment on <span id="commentVersion">this version</span></h3>
+        <div class="row">
+          <select id="commentTarget"></select>
+        </div>
+        <textarea id="commentText" rows="2" placeholder="e.g. Close at 16:00 instead."></textarea>
+        <button id="sendComment">Leave comment</button>
+      </div>
+    </div>
+
+    <div id="leadPanel" class="hidden">
+      <div class="card" id="briefCard"></div>
+      <div class="card" id="planCard"></div>
+      <div class="card" id="commentsCard"></div>
+    </div>
+
+    <div class="card">
+      <h3>What the checks prove</h3>
+      <div id="ledger" class="ledger"></div>
+    </div>
+
+    <div class="card feedCard">
+      <h3>Agent activity</h3>
+      <div id="feed" class="feed"></div>
+    </div>
+
+    <div id="leadTools" class="tools hidden">
+      <button id="reset" class="ghost">Reset demo</button>
+    </div>
+  </aside>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

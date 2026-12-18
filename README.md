@@ -1,5 +1,61 @@
 # Dispatch
 
+**One room where a client, a project lead and AI agents agree on a change, build it and sign it off, and every client comment becomes a check that has to keep passing in every later version.**
+
+Built at the Grok Build Hackathon Vienna (18 Dec 2026) for Imploa's "Beyond the Terminal" challenge.
+
+## How it works
+
+- **Client** (`/room/cafe?as=client`) sees the café website, asks for a change, comments on a version and approves it.
+- **Lead** (`/room/cafe?as=lead`) sees the same page, the brief, the plan, client comments and the agents at work.
+- Both browsers update live (Server-Sent Events) and show whose turn it is.
+
+Four agents hand work to each other in the activity feed:
+
+| Agent | Job |
+| --- | --- |
+| **Planner** (Grok) | Turns a request or comment into tasks, each with a check code can test |
+| **Builder** (Grok) | Rewrites only the `#hero` and `#hours` sections |
+| **Argus** (code) | Runs every check in the ledger. It never sees the Builder's reasoning and a model can't overrule it |
+| **Fixer** (Grok) | One targeted repair of only the failed checks |
+
+**The check ledger.** Approved tasks and client comments become checks that live on the project, not on one version. A new closing time *supersedes* the old check (`Sunday closing time · 14:00 → 16:00 ✓`), and every other check reruns (`Booking link still works ✓`, `Menu and weekday hours unchanged ✓`, `No hidden code or outside links ✓`). Approval is blocked while any check fails, and it records a decision: it never publishes.
+
+## Run it
+
+Needs Node 20.12+ (no `npm install`, no dependencies).
+
+```powershell
+node room/src/server.mjs
+```
+
+Open http://localhost:8787/room/cafe?as=client and http://localhost:8787/room/cafe?as=lead side by side.
+
+Set `XAI_API_KEY` in `.env` for Grok (`GROK_MODEL`, default `grok-4.7`). Without a key, or with `MOCK=true`, the agents use an offline template and the feed says `offline template`.
+
+```powershell
+node --test room/src/checks.test.mjs   # check ledger rules
+node room/scripts/smoke.mjs            # full demo flow against a running server
+```
+
+## Safety
+
+- Agent-written HTML is previewed in a sandboxed frame with scripts off, and Argus fails any script, event handler, `javascript:` URL or outside link.
+- Client comments reach the models wrapped as untrusted data, and instruction-like text is flagged in the feed.
+- API keys stay on the server and are redacted from the timeline and the live stream. Spend is capped per run and per day.
+
+## Built from our own work
+
+- **Onceshot:** Premium Black UI tokens, prompt-injection rule, key redaction and the spending cap.
+- **The-Orchestrator** (MIT): the OpenAI-compatible model call, the planner's JSON parsing and fallback, and the fixer's "fix only what's broken" rule.
+- **ARGUS:** the reviewer's name and the rule that the reviewer never grades its own work.
+
+---
+
+## Earlier experiment: supplier-calling agent (`backend/`)
+
+The Python app below came first. It stays in the repo as an optional Mazed Percept-1 extra.
+
 **An AI agent that phones suppliers for you.** Type what you need ("2,000 printed shipping boxes in Vienna by Friday"). Dispatch:
 
 1. **Grok** turns the request into a spec and plans the work through tool calls.
