@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright-core'
+
+const url = process.env.TEST_URL || pathToFileURL(resolve('Dispatch.html')).href
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome', headless: true })
+const errors = []
+await mkdir('.qa', { recursive: true })
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const p = await context.newPage()
+  p.setDefaultTimeout(4500)
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  p.on('requestfailed', (r) => errors.push(r.url().slice(0, 100)))
+  const button = (name) => p.getByRole('button', { name, exact: true })
+  const open = () => p.goto(url, { waitUntil: 'networkidle' })
+  const shot = async (name) => {
+    await p.evaluate(() => document.fonts.ready)
+    await p.screenshot({ path: '.qa/' + name + '.png' })
+  }
+  await open()
+  await p.getByRole('heading', { name: 'Project board' }).waitFor()
+  await shot('board')
+  assert.equal(await p.locator('.bc-card').count(), 11)
+  assert.equal(await p.locator('.agent-row').count(), 3)
+  const second = await p.context().newPage()
+  await second.goto(url, { waitUntil: 'networkidle' })
+  await button('New task').click()
+  const dialog = p.getByRole('dialog')
+  await dialog.getByLabel('Task title').fill('Check hero layout')
+  await dialog.getByLabel('Assigned to').selectOption({ value: '6' })
+  await shot('editor')
+  await button('Create task').click()
+  await p.getByText('Check hero layout', { exact: true }).waitFor()
+  if (url.startsWith('http'))
+    await second.getByText('Check hero layout', { exact: true }).waitFor({ timeout: 4000 })
+  await second.close()
+  const task = button('Edit Check hero layout')
+  await task.dragTo(p.getByRole('region', { name: 'In progress' }))
+  assert.equal(await p.getByRole('region', { name: 'In progress' }).getByText('Check hero layout').count(), 1)
+  await p.reload({ waitUntil: 'networkidle' })
+  await p.getByLabel('Search tasks').fill('check hero')
+  assert.equal(await p.locator('.bc-card').count(), 1)
+  await button('Clear filters').click()
+  await p.locator('.agent-row').nth(2).click()
+  assert.equal(await p.locator('.bc-card').count(), 2)
+  await button('Clear filters').click()
+  await button('List view').click()
+  await task.click()
+  await dialog.getByLabel('Status').selectOption({ label: 'In review' })
+  await dialog.getByLabel('Comment').fill('Check the typography on mobile.')
+  await button('Save changes').click()
+  await button('Activity').click()
+  await shot('activity')
+  await p.getByText('You moved “Check hero layout” to In review').waitFor()
+  await button('Project board').click()
+  await button('Team chat').click()
+  await p.getByLabel('Message the team').fill('Please review my changes')
+  await button('Send message').click()
+  await p.getByText('Please review my changes').waitFor()
+  await button('Close panel').click()
+  await button('Preview').click()
+  await p.waitForTimeout(300)
+  await shot('prev')
+  await button('Mobile preview').click()
+  await button('Desktop preview').click()
+  await button('v3').click()
+  await p.getByText('v2 · Before changes').click()
+  assert.equal(await button('Reserve a table').count(), 0)
+  await button('Approve').click()
+  await button('View version 3').click()
+  await button('Reserve a table').waitFor()
+  await button('Add a comment').click()
+  await p.locator('.flora-hero').click({ position: { x: 120, y: 80 } })
+  await dialog.getByRole('textbox').fill('Leave more space above this title.')
+  await button('Post comment').click()
+  await p.getByText('Leave more space above this title.').waitFor()
+  await p.getByLabel('Reply', { exact: true }).fill('Looks good now.')
+  await button('Post reply').click()
+  await p.locator('.note.selected').getByLabel('Resolve comment').click()
+  await button('Approve').click()
+  await button('Approve v3').click()
+  await button('Board').click()
+  await p.getByRole('region', { name: 'Done' }).getByText('Review homepage updates').waitFor()
+  await button('Beyond the Terminal').click()
+  await button('Reset demo').click()
+  await dialog.getByText('Reset demo', { exact: true }).click()
+  await button('Board view').click()
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [390, 844],
+    [320, 640],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await shot('board-' + width)
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await button('Toggle sidebar').click()
+  await button('Preview').click()
+  await p.waitForTimeout(350)
+  await shot('mobile-preview')
+  await button('Open chat').click()
+  await p.getByText('Here’s my plan for the homepage.').waitFor()
+  await button('Close panel').click()
+  await button('Board').click()
+  await button('New task').click()
+  await shot('mobile-new')
+  assert.deepEqual(errors, [])
+  console.log(
+    'Passed: board, assigning, moving, search, filters, list, local persistence, activity, chat, mobile navigation, versions, comments, approval and demo reset.',
+  )
+} finally {
+  if (errors.length) console.log(errors)
+  await browser.close()
+}
