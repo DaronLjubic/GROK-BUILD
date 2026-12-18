@@ -1,0 +1,214 @@
+dialog:has(.workspace-settings) {
+  width: min(490px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+}
+.modal-body:has(.workspace-settings) h2 {
+  overflow-wrap: anywhere;
+}
+.workspace-settings {
+  margin-top: 16px;
+  line-height: 1.4;
+  font-size: 13px;
+}
+.workspace-settings .ws-info {
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafafb;
+}
+.workspace-settings .ws-info code {
+  white-space: nowrap;
+  color: var(--ink);
+}
+.workspace-settings .ws-hint,
+.workspace-settings .ws-error {
+  font-size: 12px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.workspace-settings .ws-error {
+  color: #b6381b;
+}
+.workspace-settings label,
+.workspace-settings .ws-labels {
+  display: block;
+  font-weight: 560;
+  font-size: 12px;
+  min-width: 0;
+}
+.workspace-settings input:not([type='checkbox']),
+.workspace-settings select {
+  height: 35px;
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 420;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #dcdee2;
+  border-radius: 8px;
+  padding: 0 10px;
+  box-shadow: 0 1px 2px #1f222708;
+}
+.workspace-settings .share-link input {
+  background: #f7f7f8;
+}
+.workspace-settings .ws-name input,
+.workspace-settings .ws-add input {
+  margin-top: 5px;
+}
+.workspace-settings .ws-identity,
+.workspace-settings .ws-agent-mode,
+.workspace-settings .ws-member {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+}
+.workspace-settings .ws-identity,
+.workspace-settings .ws-agent-mode {
+  margin-top: 20px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #fafafb;
+  border-radius: 12px;
+}
+.ws-identity > span:not(.avatar),
+.ws-agent-mode > span {
+  flex: 1;
+}
+.ws-identity small,
+.ws-agent-mode small {
+  display: block;
+  font-size: 12px;
+  font-weight: 410;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.workspace-settings .ws-identity select {
+  width: 44%;
+  max-width: 188px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  font-family: inherit;
+}
+.ws-count,
+.ws-member small {
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 520;
+  background: #f1f1f3;
+  color: #61646b;
+}
+.ws-count {
+  margin-left: 4px;
+}
+.ws-members,
+.ws-edit {
+  max-height: min(285px, 42dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ws-member {
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.ws-member strong {
+  font-weight: 550;
+}
+.ws-member span:last-child {
+  max-width: 40%;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  font-weight: 410;
+}
+.workspace-settings .ws-add,
+.workspace-settings .ws-person,
+.workspace-settings .ws-labels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.workspace-settings .ws-add {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.workspace-settings .ws-edit {
+  margin: 0 -5px;
+  padding: 0 5px;
+}
+.workspace-settings .ws-person,
+.workspace-settings .ws-labels {
+  grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr);
+  padding: 5px 0;
+  align-items: center;
+}
+.workspace-settings .ws-labels {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  color: #64666d;
+  font-weight: 490;
+}
+.ws-labels span:first-child {
+  grid-column: 2;
+}
+.ws-agent-mode,
+.ws-agent-mode input {
+  cursor: pointer;
+}
+.ws-agent-mode input {
+  appearance: none;
+  width: 36px;
+  height: 21px;
+  margin: 0;
+  background: #dadce0;
+  border-radius: 12px;
+  transition: background 130ms;
+}
+.ws-agent-mode input::before {
+  display: block;
+  content: '';
+  width: 17px;
+  height: 17px;
+  margin: 2px;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+  border-radius: 50%;
+  transition: transform 130ms;
+}
+.ws-agent-mode input:checked {
+  background: var(--orange);
+}
+.ws-agent-mode input:checked::before {
+  transform: translateX(15px);
+}
+@media (max-width: 450px) {
+  .workspace-settings .ws-identity {
+    flex-wrap: wrap;
+  }
+  .workspace-settings .ws-identity select {
+    width: 100%;
+    max-width: none;
+  }
+  .workspace-settings .ws-add {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ws-add button {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 370px) {
+  .workspace-settings .ws-person input {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}

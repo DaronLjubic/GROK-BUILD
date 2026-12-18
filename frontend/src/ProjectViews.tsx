@@ -2,6 +2,7 @@ import { ArrowRight, History } from 'lucide-react'
 import './project-views.css'
 
 type ProjectViewsProps = {
+  projectName: string
   openPreview: (section: 'home' | 'visit' | 'booking') => void
   activity: { text: string; time: string }[]
 }
@@ -72,14 +73,14 @@ function Activity({ activity }: Pick<ProjectViewsProps, 'activity'>) {
   )
 }
 
-export default function ProjectViews({ openPreview, activity }: ProjectViewsProps) {
+export default function ProjectViews({ openPreview, activity, projectName }: ProjectViewsProps) {
   return (
     <main className="pv-root">
       <div className="pv-content">
         <div className="pv-heading">
           <div>
             <h1>Activity</h1>
-            <p>Beyond the Terminal</p>
+            <p>{projectName}</p>
           </div>
           <button type="button" className="pv-preview" onClick={() => openPreview('home')}>
             Open preview <ArrowRight size={15} aria-hidden="true" />

@@ -37,7 +37,8 @@
   margin: 0 auto;
   padding: clamp(32px, 6vh, 68px) 0 64px;
 }
-.pv-heading, .pv-root .pv-preview {
+.pv-heading,
+.pv-root .pv-preview {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -49,7 +50,7 @@
 .pv-heading h1 {
   font-size: 28px;
   font-weight: 640;
-  letter-spacing: -.04em;
+  letter-spacing: -0.04em;
   line-height: 1.25;
 }
 .pv-heading p {
@@ -67,7 +68,10 @@
   font-size: 13px;
   font-weight: 540;
 }
-.pv-root .pv-preview:hover { border-color: #bfbfbb; background: #fdfdfc; }
+.pv-root .pv-preview:hover {
+  border-color: #bfbfbb;
+  background: #fdfdfc;
+}
 .pv-card {
   list-style: none;
   background: white;

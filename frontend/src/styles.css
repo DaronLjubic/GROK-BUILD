@@ -474,3 +474,22 @@ dialog::backdrop {
     padding: 18px;
   }
 }
+.connecting {
+  height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+.connecting a {
+  color: var(--orange);
+}
+.storage-warning {
+  z-index: 500;
+  max-width: min(420px, 95vw);
+  padding: 12px 18px;
+  font-size: 13px;
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #15151920;
+  pointer-events: none;
+}

@@ -1,4 +1,5 @@
-import { tasks, type Task } from './tasks'
+import { tasks, people, specialties, type Task } from './tasks'
+import type { Site } from './revisions'
 export const sections = {
   home: 'Homepage',
   hero: 'Hero',
@@ -16,9 +17,40 @@ export type Note = Pin & {
   text: string
   resolved: boolean
   replies: string[]
+  replyAuthors?: number[]
+  version?: number
 }
-export type Message = { text: string; time: string; file?: string }
+export type Booking = { id: string; name: string; date: string; time: string; party: number }
+export type Member = { name: string; role: string }
+export type Suggestion = { title: string; detail: string; owner: number }
+export type Message = {
+  text: string
+  time: string
+  file?: string
+  data?: string
+  author?: number
+  channel?: number
+  version?: number
+  base?: number
+  changes?: Partial<Site>
+  suggestion?: Suggestion
+  taskId?: number
+  source?: string
+  applied?: boolean
+  id?: string
+  noteId?: number
+  participant?: number
+  failed?: string
+  created?: number
+  recorded?: boolean
+}
 export type Project = {
+  name: string
+  team: Member[]
+  nextTaskId?: number
+  bookings: Booking[]
+  revisions: Site[]
+  approver?: string
   notes: Note[]
   messages: Message[]
   approved: boolean
@@ -30,6 +62,10 @@ export type Panel = 'Chat' | 'Comments'
 export const members = ['Lena Weber', 'Noah Kim', 'Mia Park', 'You']
 export const key = 'dispatch.workspace.v2'
 export const initial: Project = {
+  name: 'Beyond the Terminal',
+  team: people.map((name, i) => ({ name, role: specialties[i] })),
+  bookings: [],
+  revisions: [],
   tasks,
   notes: [
     {
@@ -63,7 +99,7 @@ export const initial: Project = {
 export function readProject(): Project {
   try {
     const saved = localStorage.getItem(key)
-    if (saved) return JSON.parse(saved)
+    if (saved) return { ...initial, ...JSON.parse(saved) }
   } catch {
     /* The in-memory preview still works in private mode. */
   }
@@ -71,3 +107,4 @@ export function readProject(): Project {
 }
 
 export const now = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+export const messageId = () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-')

@@ -1,8 +1,27 @@
 import { useEffect, useRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { X } from 'lucide-react'
-import { members } from './model'
+import { useTeam, isBot, agentIds } from './team'
+import Bot from './Bot'
 
 export function Avatar({ id }: { id: number }) {
+  const { people: members } = useTeam()
+  if (isBot(id))
+    return (
+      <span className="avatar bot-face">
+        <Bot id={agentIds[id - 4]} size={23} />
+      </span>
+    )
+  if (id >= 7)
+    return (
+      <span className="avatar custom-face" title={members[id]}>
+        {members[id]
+          ?.split(' ')
+          .map((n) => n[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase() || '?'}
+      </span>
+    )
   return id === -1 ? (
     <span className="avatar bot">
       <img src="./dispatch.svg" alt="Dispatch" />
