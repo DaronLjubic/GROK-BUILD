@@ -22,16 +22,16 @@ const ok = (cond, msg) => { if (!cond) throw new Error(`FAIL: ${msg}`); console.
 
 await act({ type: 'reset', by: 'Raj' });
 console.log('1. client request');
-await act({ type: 'request', by: 'Anna', text: process.env.REQ || 'Open Sundays from 09:00 to 14:00 and add a Reserve a table button that takes visitors to our booking section.' });
+await act({ type: 'request', by: 'Lena', text: process.env.REQ || 'Open Sundays from 09:00 to 14:00 and add a Reserve a table button that takes visitors to our booking section.' });
 let s = await until((x) => x.plan?.status === 'proposed', 'plan');
 ok(s.plan.tasks.length >= 2, `planner proposed ${s.plan.tasks.length} tasks (${s.plan.source})`);
 console.log('2. lead approves');
-await act({ type: 'approve_plan', by: 'Raj', reviewer: 'Anna', seenVersion: 0 });
+await act({ type: 'approve_plan', by: 'Raj', reviewer: 'Lena', seenVersion: 0 });
 s = await until((x) => !x.building && (x.current === 1 || x.plan?.status === 'failed'), 'v1');
 ok(s.current === 1, 'v1 built');
 ok(Object.values(s.versions[1].checks).every((v) => v === 'pass'), `v1 checks all pass: ${JSON.stringify(s.versions[1].checks)}`);
 console.log('3. client comments on v1, lead dispatches');
-await act({ type: 'comment', by: 'Anna', version: 1, section: 'hours', row: 'Sunday', text: 'Close at 16:00 instead.' });
+await act({ type: 'comment', by: 'Lena', version: 1, section: 'hours', row: 'Sunday', text: 'Close at 16:00 instead.' });
 s = await get();
 await act({ type: 'dispatch_comment', by: 'Raj', commentId: s.comments[0].id, seenVersion: 1 });
 s = await until((x) => !x.building && (x.current === 2 || x.plan?.status === 'failed'), 'v2', 120000);
@@ -42,7 +42,7 @@ const sup = s.checks.find((c) => c.supersedes);
 ok(sup && sup.change?.to?.includes('16:00'), `new check ${sup?.id} supersedes ${sup?.supersedes}: ${sup?.change?.from} → ${sup?.change?.to}`);
 ok(s.comments[0].status === 'resolved' && s.comments[0].resolvedIn === 2, 'comment resolved in v2');
 console.log('4. client approves v2');
-s = await act({ type: 'approve_version', by: 'Anna', version: 2, seenVersion: 2 });
+s = await act({ type: 'approve_version', by: 'Lena', version: 2, seenVersion: 2 });
 ok(s.approvals.at(-1)?.version === 2, 'Approved v2');
 const html = await (await fetch(`${BASE}/room/cafe/v/2`)).text();
 ok(/Sunday<\/th><td>[^<]*16:00/.test(html.replace(/\s+/g, '')) || /Sunday[\s\S]{0,40}16:00/.test(html), 'v2 HTML shows Sunday closing at 16:00');

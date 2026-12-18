@@ -42,7 +42,7 @@ export class Room {
     mkdirSync(this.versionsDir, { recursive: true });
     writeFileSync(join(this.versionsDir, 'v0.html'), readFileSync(SEED, 'utf8'));
     this.state = {
-      id: 'cafe', venue: 'Café Prater Ecke', clientName: process.env.CLIENT_NAME || 'Anna', leadName: process.env.LEAD_NAME || 'Raj',
+      id: 'cafe', venue: 'Café Flora', clientName: process.env.CLIENT_NAME || 'Lena', leadName: process.env.LEAD_NAME || 'Raj',
       waitingOn: 'client', building: false, current: 0, model: isMock() ? 'offline template' : modelName(),
       brief: null,
       versions: [{ n: 0, parent: null, by: 'Seed', at: new Date().toISOString(), checks: {}, note: 'Original site' }],

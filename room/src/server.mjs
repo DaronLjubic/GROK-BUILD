@@ -93,7 +93,7 @@ const server = createServer(async (req, res) => {
       // Agent-written HTML is shown with scripts off, even outside the sandboxed iframe.
       return send(res, 200, room.html(n), {
         'content-type': 'text/html; charset=utf-8',
-        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'",
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data: 'self'; form-action 'none'",
         'cache-control': 'no-store',
       });
     }
