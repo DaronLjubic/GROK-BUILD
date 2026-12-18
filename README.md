@@ -48,6 +48,13 @@ Terminal 2, the Percept-1 caller worker (only needed for live calls):
 cd backend; ..\.venv\Scripts\python caller_agent.py dev
 ```
 
+If Windows blocks native DLLs ("An Application Control policy has blocked this file"), run the caller in Docker, or on a Mac or Linux laptop:
+
+```powershell
+docker build -f Dockerfile.caller -t dispatch-caller .
+docker run --rm --env-file .env -e BACKEND_URL=http://host.docker.internal:8000 dispatch-caller
+```
+
 Phones need HTTPS for the microphone and camera, so expose the backend with a tunnel and set `PUBLIC_BASE_URL` to the tunnel URL:
 
 ```powershell
