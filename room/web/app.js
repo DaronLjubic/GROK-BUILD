@@ -1,0 +1,235 @@
+// Dispatch room UI. One file, no build step. The server pushes the full room over SSE and both
+// browsers re-render from it, so the client and lead views can't drift apart.
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ROOM = location.pathname.split('/')[2] || 'cafe';
+const ROLE = new URLSearchParams(location.search).get('as') === 'client' ? 'client' : 'lead';
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+let R = null;          // room state from the server
+let sel = null;        // selected version number
+let lastCurrent = null;
+const memo = {};       // last rendered html per card, so typing isn't wiped by a re-render
+
+function setHTML(el, html) { if (memo[el.id] !== html) { memo[el.id] = html; el.innerHTML = html; } }
+
+function toast(msg, bad = false) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 4200);
+}
+
+async function act(type, body = {}) {
+  const by = ROLE === 'client' ? R?.clientName : R?.leadName;
+  const r = await fetch(`/room/${ROOM}/actions`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type, by, seenVersion: R?.current ?? 0, ...body }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    toast(j.error || r.statusText, true);
+    if (j.room) render(j.room);
+    return null;
+  }
+  render(j);
+  return j;
+}
+
+// ------------------------------------------------------------------ live updates (SSE, poll fallback)
+function connect() {
+  const es = new EventSource(`/room/${ROOM}/events`);
+  es.addEventListener('room', (e) => render(JSON.parse(e.data)));
+  es.onerror = () => { es.close(); poll(); setTimeout(connect, 3000); };
+}
+async function poll() {
+  try { const r = await fetch(`/room/${ROOM}`, { headers: { accept: 'application/json' } }); if (r.ok) render(await r.json()); } catch { /* offline */ }
+}
+
+// ------------------------------------------------------------------ preview frames
+// Versions never change once written, so cache them. srcdoc + sandbox (no allow-scripts) keeps
+// agent-written HTML inert while #booking links still scroll inside the frame.
+const pages = new Map();
+async function loadFrame(frame, n) {
+  frame.dataset.v = n;
+  const key = `${n}@${R.versions.find((v) => v.n === n)?.at}`; // reset reuses numbers
+  if (!pages.has(key)) {
+    const r = await fetch(`/room/${ROOM}/v/${n}`);
+    if (!r.ok) return;
+    pages.set(key, await r.text());
+  }
+  if (frame.dataset.v === String(n)) frame.srcdoc = pages.get(key);
+}
+
+// ------------------------------------------------------------------ render
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+function changeLabel(c) {
+  const [a1, a2] = String(c.change.from).split('–');
+  const [b1, b2] = String(c.change.to).split('–');
+  const row = esc(c.expect.row);
+  if (a1 === b1 && a2 && b2) return `${row} closing time · <span class="chg">${esc(a2)} → ${esc(b2)}</span>`;
+  if (a2 === b2 && a1 && b1) return `${row} opening time · <span class="chg">${esc(a1)} → ${esc(b1)}</span>`;
+  return `${row} hours · <span class="chg">${esc(c.change.from)} → ${esc(c.change.to)}</span>`;
+}
+
+function checkLine(c, status, plain) {
+  const ic = status === 'pass' ? '✓' : status === 'fail' ? '✗' : '·';
+  let label = esc(c.label || c.id);
+  if (c.kind === 'text_in_section') {
+    label = c.change
+      ? changeLabel(c)
+      : `${esc(c.expect.row)} hours · <span class="chg">${esc(c.expect.value)}</span>`;
+  } else if (c.kind === 'link_target_exists') {
+    label = `“${esc(c.expect.label)}” goes to the booking section`;
+  } else if (c.kind === 'unchanged') {
+    label = plain ? 'Menu and weekday hours · unchanged' : esc(c.label);
+  } else if (c.kind === 'safe_markup') {
+    label = plain ? 'No hidden code or outside links' : esc(c.label);
+  }
+  const old = c.supersededBy ? ` old` : '';
+  const sub = c.supersededBy ? `replaced by ${c.supersededBy}` : (c.from && c.from !== 'system' ? `from ${esc(c.from)}` : 'always on');
+  return `<div class="chk ${status}${old}"><span class="ic">${ic}</span><span class="lbl">${label}</span><span class="id">${esc(c.id)} · ${sub}</span></div>`;
+}
+
+function render(state) {
+  R = state;
+  if (lastCurrent !== R.current) { sel = R.current; lastCurrent = R.current; }
+  if (!R.versions.some((v) => v.n === sel)) sel = R.current;
+  const version = R.versions.find((v) => v.n === sel);
+  const me = ROLE === 'client' ? `Client · ${R.clientName}` : `Lead · ${R.leadName}`;
+
+  // header
+  $('#role').textContent = me;
+  const w = R.waitingOn;
+  const wEl = $('#waiting');
+  wEl.textContent = w === 'nobody' ? 'Signed off' : w === ROLE ? 'Your turn' : `Waiting on: ${w === 'agents' ? 'Agents' : w === 'client' ? R.clientName : 'Lead'}`;
+  wEl.className = 'waiting' + (w === ROLE ? ' you' : '') + (w === 'agents' ? ' agents' : '');
+  $('#model').textContent = R.model === 'offline template' ? 'offline template' : `Grok · ${R.model}`;
+  const other = ROLE === 'client' ? 'lead' : 'client';
+  $('#switch').textContent = `Open ${other} view ↗`;
+  $('#switch').href = `/room/${ROOM}?as=${other}`;
+  $('#switch').target = '_blank';
+
+  // versions
+  setHTML($('#versions'), R.versions.map((v) => {
+    const vals = Object.values(v.checks || {});
+    const mark = v.n === 0 ? '' : vals.every((s) => s === 'pass') ? ' <span class="ok">✓</span>' : ' <span class="bad">✗</span>';
+    const appr = R.approvals.some((a) => a.version === v.n) ? ' ★' : '';
+    return `<button data-v="${v.n}" class="${v.n === sel ? 'on' : ''}">v${v.n}${mark}${appr}</button>`;
+  }).join(''));
+
+  // frames
+  const compare = $('#compare').checked && version.parent != null;
+  $('#frames').classList.toggle('two', compare);
+  $('#beforeFig').classList.toggle('hidden', !compare);
+  const want = (n) => `${n}@${R.versions.find((v) => v.n === n)?.at}`;
+  if (compare && $('#before').dataset.key !== want(version.parent)) { $('#before').dataset.key = want(version.parent); loadFrame($('#before'), version.parent); }
+  if ($('#after').dataset.key !== want(sel)) { $('#after').dataset.key = want(sel); loadFrame($('#after'), sel); }
+  $('#beforeCap').textContent = `v${version.parent} · before`;
+  $('#afterCap').textContent = `v${sel} · ${version.n === 0 ? 'original site' : `built by ${version.by}${version.source === 'offline template' ? ' (offline template)' : ''}`}${sel === R.current ? ' · latest' : ''}`;
+
+  // approval
+  const approval = [...R.approvals].reverse().find(() => true);
+  $('#approved').classList.toggle('hidden', !approval);
+  if (approval) $('#approved').textContent = `Approved v${approval.version} · ${approval.by} · ${fmtTime(approval.at)}`;
+  const btn = $('#approve');
+  const allPass = sel > 0 && Object.values(version.checks || {}).every((s) => s === 'pass');
+  const already = R.approvals.some((a) => a.version === sel);
+  btn.classList.toggle('hidden', ROLE !== 'client' || sel === 0);
+  btn.textContent = already ? `Approved v${sel}` : `Approve v${sel}`;
+  btn.disabled = !allPass || already || R.building;
+
+  // panels
+  $('#clientPanel').classList.toggle('hidden', ROLE !== 'client');
+  $('#leadPanel').classList.toggle('hidden', ROLE !== 'lead');
+  $('#leadTools').classList.toggle('hidden', ROLE !== 'lead');
+  $('#sendRequest').disabled = R.building;
+  $('#commentVersion').textContent = `v${sel}`;
+  if (!$('#commentTarget').options.length) {
+    $('#commentTarget').innerHTML = DAYS.map((d) => `<option value="hours|${d}" ${d === 'Sunday' ? 'selected' : ''}>Opening hours · ${d} row</option>`).join('')
+      + '<option value="hero|">Top banner</option><option value="menu|">Menu</option><option value="booking|">Booking section</option>';
+  }
+  if (ROLE === 'lead') renderLead();
+  else setHTML($('#clientComments') || $('#clientPanel').appendChild(Object.assign(document.createElement('div'), { id: 'clientComments', className: 'card' })),
+    `<h3>Your comments</h3>${commentsHtml(false) || '<p class="muted">No comments yet.</p>'}`);
+
+  // ledger: status as of the selected version
+  const ledgerRows = R.checks.map((c) => {
+    const st = version.checks?.[c.id] ?? (c.supersededBy ? c.status : 'pending');
+    return checkLine(c, st, ROLE === 'client');
+  });
+  setHTML($('#ledger'), ledgerRows.join('') || '<p class="muted">No checks yet.</p>');
+
+  // feed
+  const feed = $('#feed');
+  const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+  setHTML(feed, R.activity.slice(-80).map((e) => `<div class="ev ${esc(e.agent)} ${esc(e.tone)}"><span class="time">${fmtTime(e.at).slice(0, 8)}</span><span class="ag">${esc(e.agent)}</span><span class="msg">${esc(e.text)}${e.source ? ` <span class="src">[${esc(e.source)}]</span>` : ''}</span></div>`).join(''));
+  if (nearBottom) feed.scrollTop = feed.scrollHeight;
+}
+
+function commentsHtml(withDispatch) {
+  return R.comments.slice().reverse().map((k) => `
+    <div class="comment ${k.status}">
+      <div>${esc(k.text)}</div>
+      <div class="meta">${esc(k.id)} · ${esc(k.by)} on v${k.version}${k.row ? ` · ${esc(k.row)} row` : ` · #${esc(k.section)}`} · ${k.status === 'resolved' ? `resolved in v${k.resolvedIn} ✓` : esc(k.status)}</div>
+      ${withDispatch && k.status === 'open' ? `<button class="gold" data-dispatch="${esc(k.id)}" ${R.building ? 'disabled' : ''}>Dispatch to agents</button>` : ''}
+    </div>`).join('');
+}
+
+function renderLead() {
+  setHTML($('#briefCard'), `<h3>Client brief</h3>${R.brief ? `<p>“${esc(R.brief.text)}”</p><p class="muted">${esc(R.brief.by)} · ${fmtTime(R.brief.at)}</p>` : '<p class="muted">Waiting for the client to ask for a change.</p>'}`);
+
+  const p = R.plan;
+  let plan = '<h3>Plan</h3>';
+  if (!p) plan += '<p class="muted">The Planner will propose tasks here.</p>';
+  else {
+    plan += `<p class="muted">Status: <b>${esc(p.status)}</b>${p.forComment ? ` · from ${esc(p.forComment)}` : ''} · <span class="src">${esc(p.source)}</span></p>`;
+    plan += p.tasks.map((t) => `
+      <div class="task">
+        <div class="t">${esc(t.id)} · ${esc(t.text)}</div>
+        <div class="exp">check: ${esc(t.expectation.kind)} ${t.expectation.row ? `${esc(t.expectation.row)} = ${esc(t.expectation.value)}` : `${esc(t.expectation.label || '')} ${esc(t.expectation.href || '')}`}</div>
+        ${p.status === 'proposed' && t.expectation.kind === 'text_in_section' ? `<input data-edit="${esc(t.id)}" value="${esc(t.expectation.value)}" title="Change the hours before approving">` : ''}
+      </div>`).join('');
+    if (p.status === 'proposed') {
+      plan += `<label class="muted">Reviewer</label><input id="reviewer" value="${esc(R.clientName)}"><button class="primary" id="approvePlan" ${R.building ? 'disabled' : ''}>Approve &amp; build</button>`;
+    }
+    if (p.status === 'failed') {
+      plan += `<p style="color:var(--bad)">Blocked by Argus: ${esc((R.lastFailure?.checks || []).map((c) => `${c.id} ${c.message}`).join('; '))}</p><button class="gold" id="retry">Retry</button>`;
+    }
+  }
+  setHTML($('#planCard'), plan);
+  setHTML($('#commentsCard'), `<h3>Client comments</h3>${commentsHtml(true) || '<p class="muted">No comments yet.</p>'}`);
+}
+
+// ------------------------------------------------------------------ events
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.v) { sel = Number(t.dataset.v); render(R); return; }
+  if (t.dataset.dispatch) { t.disabled = true; await act('dispatch_comment', { commentId: t.dataset.dispatch }); return; }
+  switch (t.id) {
+    case 'sendRequest': {
+      const text = $('#requestText').value.trim();
+      if (text) { t.disabled = true; await act('request', { text }); }
+      break;
+    }
+    case 'sendComment': {
+      const text = $('#commentText').value.trim();
+      if (!text) return toast('Write a comment first.');
+      const [section, row] = $('#commentTarget').value.split('|');
+      if (await act('comment', { version: sel, section, row: row || null, text })) { $('#commentText').value = ''; toast(`Comment sent on v${sel}`); }
+      break;
+    }
+    case 'approvePlan': t.disabled = true; await act('approve_plan', { reviewer: $('#reviewer')?.value }); break;
+    case 'retry': t.disabled = true; await act('retry'); break;
+    case 'approve': t.disabled = true; await act('approve_version', { version: sel }); break;
+    case 'reset': if (confirm('Reset the demo room to the original site?')) await act('reset'); break;
+  }
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.id === 'compare') return render(R);
+  const id = e.target.dataset?.edit;
+  if (id) await act('edit_plan', { taskId: id, value: e.target.value });
+});
+
+connect();

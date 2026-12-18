@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { runCheck, runLedger, baseChecks } from './checks.mjs';
+import { setSection, getSection, extractTimes } from './html.mjs';
+
+const seed = readFileSync(new URL('../seed/site.html', import.meta.url), 'utf8');
+const sunday = (v) => setSection(seed, 'hours', getSection(seed, 'hours').replace('<th>Sunday</th><td>Closed</td>', `<th>Sunday</th><td>${v}</td>`));
+const C1 = { id: 'C1', kind: 'text_in_section', section: 'hours', expect: { row: 'Sunday', value: '09:00–14:00', forbid: 'Closed' } };
+const C2 = { id: 'C2', kind: 'link_target_exists', section: 'hero', expect: { href: '#booking', label: 'Reserve a table' } };
+
+test('Sunday hours check fails on seed and passes after edit', () => {
+  assert.equal(runCheck(C1, seed).status, 'fail');
+  assert.equal(runCheck(C1, sunday('9:00 - 14:00')).status, 'pass');
+  assert.equal(runCheck(C1, sunday('09:00–16:00')).status, 'fail');
+});
+
+test('booking link check', () => {
+  assert.equal(runCheck(C2, seed).status, 'fail');
+  const withLink = setSection(seed, 'hero', getSection(seed, 'hero') + '<a href="#booking">Reserve a table</a>');
+  assert.equal(runCheck(C2, withLink).status, 'pass');
+  const wrong = setSection(seed, 'hero', getSection(seed, 'hero') + '<a href="#nowhere">Reserve a table</a>');
+  assert.equal(runCheck(C2, wrong).status, 'fail');
+});
+
+test('safe markup blocks scripts, handlers and outside links', () => {
+  const [C0] = baseChecks();
+  assert.equal(runCheck(C0, seed).status, 'pass');
+  for (const bad of ['<script>x()</script>', '<a href="#booking" onclick="x()">a</a>', '<a href="https://evil.example">a</a>', '<img src=x>']) {
+    assert.equal(runCheck(C0, setSection(seed, 'hero', bad)).status, 'fail', bad);
+  }
+});
+
+test('unchanged check catches a moved Monday or menu', () => {
+  const [, U] = baseChecks();
+  assert.equal(runCheck(U, sunday('09:00–14:00'), seed).status, 'pass');
+  const monday = seed.replace('<th>Monday</th><td>08:00–18:00</td>', '<th>Monday</th><td>09:00–17:00</td>');
+  assert.equal(runCheck(U, monday, seed).status, 'fail');
+  assert.equal(runCheck(U, seed.replace('€2.80', '€3.20'), seed).status, 'fail');
+});
+
+test('superseded checks are skipped', () => {
+  const ledger = [...baseChecks(), { ...C1, supersededBy: 'C3' }, { ...C1, id: 'C3', expect: { row: 'Sunday', value: '09:00–16:00', forbid: 'Closed' } }];
+  assert.equal(runLedger(ledger, sunday('09:00–16:00'), seed).passed, true);
+});
+
+test('time extraction', () => {
+  assert.deepEqual(extractTimes('Open Sundays from 09:00 to 14:00'), ['09:00', '14:00']);
+  assert.deepEqual(extractTimes('close at 4pm'), ['16:00']);
+  assert.deepEqual(extractTimes('2,000 boxes'), []);
+});

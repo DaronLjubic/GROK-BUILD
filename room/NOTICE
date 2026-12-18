@@ -1,0 +1,10 @@
+Dispatch room
+
+Parts of this code are adapted from:
+
+- The-Orchestrator (https://github.com/Rajbharti06/The-Orchestrator), MIT License.
+  room/src/llm.mjs (callOpenAICompat, JSON parsing), room/src/agents/planner.mjs (default-plan fallback),
+  room/src/agents/fixer.mjs ("fix only what's broken").
+- Onceshot, by the same author, used here with permission:
+  room/src/untrusted.mjs, room/src/redact.mjs, room/src/budget.mjs, room/web/style.css (theme tokens).
+- ARGUS (https://github.com/Rajbharti06/ARGUS): the name of the reviewer agent. No source copied.
