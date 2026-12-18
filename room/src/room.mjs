@@ -205,9 +205,17 @@ export class Room {
     try {
       const html = this.html(s.current);
       const out = await plan({ message, html, ledger: s.checks, budget: this.budget });
-      s.plan = { status: 'proposed', tasks: out.tasks, source: out.source, forComment: commentId, at: new Date().toISOString() };
-      this.log('Planner', `Proposed ${out.tasks.length} task${out.tasks.length > 1 ? 's' : ''}: ${out.tasks.map((t) => t.text).join(' · ')}`, 'ok', { source: out.source });
       if (out.error && !isMock()) this.log('System', `Grok unavailable (${out.error.slice(0, 120)}); used the offline template`, 'bad');
+      if (out.outOfScope) this.log('Planner', `Needs a human: ${out.outOfScope}`, 'bad', { source: out.source });
+      if (!out.tasks.length) {
+        const k = commentId && s.comments.find((c) => c.id === commentId);
+        if (k) k.status = 'open';
+        s.plan = null;
+        s.waitingOn = 'lead';
+        return;
+      }
+      s.plan = { status: 'proposed', tasks: out.tasks, source: out.source, outOfScope: out.outOfScope || null, forComment: commentId, at: new Date().toISOString() };
+      this.log('Planner', `Proposed ${out.tasks.length} task${out.tasks.length > 1 ? 's' : ''}: ${out.tasks.map((t) => t.text).join(' · ')}`, 'ok', { source: out.source });
       s.waitingOn = 'lead';
     } catch (e) {
       s.waitingOn = 'lead';
