@@ -2,12 +2,16 @@
 // Run from the repo root:  node room/src/server.mjs   →  http://localhost:8787
 import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const WEB = join(HERE, '..', 'web');
+const DIST = join(HERE, '..', '..', 'frontend', 'dist');          // React build, if present
+const PUBLIC = join(HERE, '..', '..', 'frontend', 'public');      // café photos in dev, before a build
+const hasDist = () => existsSync(join(DIST, 'index.html'));
 if (existsSync(join(ROOT, '.env')) && typeof process.loadEnvFile === 'function') process.loadEnvFile(join(ROOT, '.env'));
 
 const { Room, HttpError } = await import('./room.mjs');
@@ -16,7 +20,9 @@ const { isMock, modelName } = await import('./llm.mjs');
 const PORT = Number(process.env.ROOM_PORT || 8787);
 const HOST = process.env.ROOM_HOST || '127.0.0.1';
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', `http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+  '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.map': 'application/json' };
 
 const rooms = { cafe: new Room('cafe') };
 
@@ -32,12 +38,15 @@ async function readJson(req) {
   try { return raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, 'Invalid JSON'); }
 }
 
-function serveFile(res, file) {
-  const full = normalize(join(WEB, file));
-  if (!full.startsWith(WEB) || !existsSync(full)) return send(res, 404, 'Not found');
-  res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream', 'cache-control': 'no-store' });
+function serveFile(res, file, base = WEB, cache = 'no-store') {
+  const full = normalize(join(base, file));
+  if (!full.startsWith(base + sep) || !existsSync(full)) return send(res, 404, 'Not found');
+  res.writeHead(200, { 'content-type': TYPES[extname(full)] || 'application/octet-stream', 'cache-control': cache });
   res.end(readFileSync(full));
 }
+
+/** The app page: the React build when it exists, otherwise the plain UI. */
+const serveApp = (res) => (hasDist() ? serveFile(res, 'index.html', DIST) : serveFile(res, 'index.html'));
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -48,7 +57,15 @@ const server = createServer(async (req, res) => {
     const p = url.pathname;
     if (p === '/' ) { res.writeHead(302, { location: '/room/cafe?as=lead' }); return res.end(); }
     if (p === '/health') return send(res, 200, { ok: true, model: isMock() ? 'offline template' : modelName() }, cors);
-    if (p === '/app.js' || p === '/style.css' || p === '/favicon.svg') return serveFile(res, p.slice(1));
+    if (p === '/app.js' || p === '/style.css') return serveFile(res, p.slice(1));
+    if (p === '/plain') return serveFile(res, 'index.html');                                   // fallback UI, always available
+    if (p.startsWith('/assets/') && hasDist()) return serveFile(res, p.slice(1), DIST, 'public, max-age=31536000, immutable');
+    if (p.startsWith('/images/')) {
+      const img = p.slice(1);
+      if (hasDist() && existsSync(join(DIST, img))) return serveFile(res, img, DIST, 'public, max-age=3600');
+      return serveFile(res, img, PUBLIC, 'public, max-age=3600');
+    }
+    if (p === '/favicon.svg') return hasDist() && existsSync(join(DIST, 'favicon.svg')) ? serveFile(res, 'favicon.svg', DIST) : serveFile(res, 'favicon.svg');
 
     const m = p.match(/^\/room\/([a-z0-9-]+)(\/.*)?$/);
     if (!m) return send(res, 404, 'Not found');
@@ -57,7 +74,7 @@ const server = createServer(async (req, res) => {
     const rest = m[2] || '';
 
     if (rest === '' && req.method === 'GET') {
-      if ((req.headers.accept || '').includes('text/html')) return serveFile(res, 'index.html');
+      if ((req.headers.accept || '').includes('text/html')) return serveApp(res);
       return send(res, 200, room.snapshot(), cors);
     }
     if (rest === '/events' && req.method === 'GET') {
@@ -97,4 +114,7 @@ server.listen(PORT, HOST, () => {
   console.log(`Dispatch room on http://localhost:${PORT}  (${isMock() ? 'offline template, set XAI_API_KEY for Grok' : `Grok ${modelName()}`})`);
   console.log(`  Client: http://localhost:${PORT}/room/cafe?as=client`);
   console.log(`  Lead:   http://localhost:${PORT}/room/cafe?as=lead`);
+  console.log(`  UI:     ${hasDist() ? 'React build (frontend/dist)' : 'plain UI (room/web)'} · plain UI always at /plain`);
+  if (HOST === '0.0.0.0') for (const nets of Object.values(networkInterfaces())) for (const n of nets || [])
+    if (n.family === 'IPv4' && !n.internal) console.log(`  LAN:    http://${n.address}:${PORT}/room/cafe?as=client`);
 });
