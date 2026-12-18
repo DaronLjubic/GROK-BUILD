@@ -4,6 +4,8 @@
 
 Built at the Grok Build Hackathon Vienna (18 Dec 2026) for Imploa's "Beyond the Terminal" challenge.
 
+**Agents:** Claude assigns work, Grok implements it, GPT takes `for-gpt` issues. The queue is GitHub issues. Read [docs/AGENT-BOARD.md](docs/AGENT-BOARD.md) before editing.
+
 ## How it works
 
 - **Client** (`/room/cafe?as=client`) sees the café website, asks for a change, comments on a version and approves it.
