@@ -34,9 +34,9 @@ test('safe markup blocks scripts, handlers and outside links', () => {
 test('unchanged check catches a moved Monday or menu', () => {
   const [, U] = baseChecks();
   assert.equal(runCheck(U, sunday('09:00–14:00'), seed).status, 'pass');
-  const monday = seed.replace('<th>Monday</th><td>08:00–18:00</td>', '<th>Monday</th><td>09:00–17:00</td>');
+  const monday = seed.replace('<th>Monday</th><td>07:30–18:00</td>', '<th>Monday</th><td>09:00–17:00</td>');
   assert.equal(runCheck(U, monday, seed).status, 'fail');
-  assert.equal(runCheck(U, seed.replace('€2.80', '€3.20'), seed).status, 'fail');
+  assert.equal(runCheck(U, seed.replace('€3.20', '€2.80'), seed).status, 'fail');
 });
 
 test('superseded checks are skipped', () => {
