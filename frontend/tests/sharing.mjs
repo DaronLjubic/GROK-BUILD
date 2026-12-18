@@ -1,134 +1,137 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
-// Use the running Dispatch server. Each run creates a fresh room with synthetic data.
-const url = new URL(process.env.TEST_URL || 'http://127.0.0.1:5173/')
-assert.ok(
-  ['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname),
-  'Set TEST_URL to the local Dispatch dev or preview server.',
-)
-url.hash = ''
-const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome', headless: true })
-const errors = []
+// Run after pnpm build. Never reset a developer's room or read their .env.
+const root = await mkdtemp(join(tmpdir(), 'dispatch-ui-'))
+const host = '127.0.0.1'
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
-const message = (page, text) =>
-  page.locator('.thread .post').filter({ has: page.getByText(text, { exact: true }) })
+const sunday = (page, version) =>
+  page.frameLocator('iframe[title="v' + version + '"]').getByRole('row', { name: /Sunday/ })
 
-async function newSession() {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const page = await context.newPage()
-  page.setDefaultTimeout(9000)
-  page.on('pageerror', (err) => errors.push(err.message))
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text())
-  })
-  return page
-}
-
+let server, browser
 try {
-  const host = await newSession()
-  const guest = await newSession()
-  await host.addInitScript(() => localStorage.setItem('dispatch.offline', '1'))
-  const privateText = 'Please keep my draft on this computer.'
-  const roomWrites = []
-  host.on('request', (req) => {
-    if (req.url().endsWith('/api/dispatch/room') && req.method() !== 'GET') roomWrites.push(req.postData())
-  })
-  await host.goto(url.href)
-  await button(host, 'Chat with Nova').click()
-  await host.getByLabel('Message Nova').fill(privateText)
-  await button(host, 'Send message').click()
-  await host.locator('.reply-actions').waitFor()
-  await button(host, 'Close direct chat').click()
-  await button(host, 'Share').click()
-  const share = host.getByRole('dialog')
-  const name = 'Jamie Tester'
-  await share.getByLabel('Name', { exact: true }).fill(name)
-  await share.getByLabel('Role', { exact: true }).fill('Reviewer')
-  await button(share, 'Add member').click()
-  await share.locator('.ws-members').getByText(name, { exact: true }).waitFor()
-  const owner = await share.getByLabel('Active member').locator('option:checked').textContent()
-  await button(share, 'Create shared link').click()
-  const link = await share.getByLabel('Workspace link').inputValue()
-  assert.equal(new URL(link).origin, url.origin)
-  assert.match(new URL(link).hash, /^#room=[a-f0-9]{48}$/)
-  await button(share, 'Close').click()
-  await guest.goto(link)
-  await button(guest, 'Chat with Nova').click()
-  assert.equal(await guest.locator('.dm-item').count(), 0)
-  await button(guest, 'Close direct chat').click()
-  await button(guest, 'Share').click()
-  const guestDialog = guest.getByRole('dialog')
-  assert.equal(await guestDialog.getByLabel('Workspace link').inputValue(), link)
-  await guestDialog.getByLabel('Active member').selectOption({ label: name })
-  await button(guestDialog, 'Close').click()
-
-  await button(host, 'Team chat').click()
-  await button(guest, 'Team chat').click()
-  const question = 'Could you check the new opening hours?'
-  await host.getByLabel('Message the team').fill(question)
-  await button(host, 'Send message').click()
-  const incoming = message(guest, question)
-  await incoming.waitFor()
-  assert.equal(await incoming.locator('.by strong').textContent(), owner)
-  assert.equal(await button(incoming, 'Delete message').count(), 0)
-
-  const upload = guest.locator('.composer input[type=file]')
-  const payload = {
-    name: 'review.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Sunday 09:00 to 14:00\n'),
+  for (const dir of ['room/src', 'room/seed', 'frontend/dist']) {
+    await cp(new URL('../../' + dir, import.meta.url), join(root, dir), { recursive: true })
   }
-  await upload.setInputFiles(payload)
-  await button(guest, 'Remove attachment').click()
-  assert.ok(await button(guest, 'Send message').isDisabled())
-  await upload.setInputFiles({ ...payload, buffer: Buffer.alloc(1024 * 1024 + 1) })
-  await guest
-    .getByRole('alert')
-    .filter({ hasText: /up to 1 MB/ })
-    .waitFor()
-  await upload.setInputFiles(payload)
-  await button(guest, 'Remove attachment').waitFor()
-  const reply = 'Yes, the Sunday hours match.'
-  await guest.getByLabel('Message the team').fill(reply)
-  await button(guest, 'Send message').click()
-  const received = message(host, reply)
-  await received.waitFor()
-  assert.equal(await received.locator('.by strong').textContent(), name)
-  assert.equal(await button(received, 'Delete message').count(), 0)
-  const [download] = await Promise.all([
-    host.waitForEvent('download'),
-    received.getByRole('link', { name: payload.name }).click(),
+  const probe = createServer().listen(0, host)
+  await once(probe, 'listening')
+  const { port } = probe.address()
+  const origin = 'http://' + host + ':' + port
+  await new Promise((resolve) => probe.close(resolve))
+  server = spawn(process.execPath, ['room/src/server.mjs'], {
+    cwd: root,
+    env: { MOCK: 'true', ROOM_HOST: host, ROOM_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'inherit'],
+    windowsHide: true,
+  })
+  await Promise.race([
+    once(server.stdout, 'data'),
+    once(server, 'exit').then(() => { throw new Error('Room server exited before startup') }),
   ])
-  assert.equal(download.suggestedFilename(), payload.name)
-  assert.deepEqual(await readFile(await download.path()), payload.buffer)
 
-  const own = message(guest, reply)
-  await button(own, 'Delete message').click()
-  await button(own, 'Cancel').click()
-  await own.getByRole('link', { name: payload.name }).waitFor()
-  await button(own, 'Delete message').click()
-  await button(own, 'Delete').click()
-  await received.waitFor({ state: 'detached' })
-  assert.equal(await host.getByRole('link', { name: payload.name }).count(), 0)
+  browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
+  const errors = []
+  async function session(role, width, height) {
+    const mobile = role === 'client'
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
+    // A build with VITE_ROOM_URL set must not send actions to another room.
+    await context.route((url) => url.origin !== origin, (route) => route.abort())
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('response', (res) => {
+      if (res.status() >= 400) errors.push(res.status() + ' ' + res.url())
+    })
+    await page.goto(origin + '/room/cafe?as=' + role)
+    await sunday(page, 0).getByText('Closed').waitFor()
+    return page
+  }
 
-  await guest.reload()
-  await button(guest, 'Share').click()
-  assert.equal(await guestDialog.getByLabel('Active member').locator('option:checked').textContent(), name)
-  await button(guestDialog, 'Close').click()
-  await button(guest, 'Team chat').click()
-  await incoming.waitFor()
-  assert.equal(await own.count(), 0)
-  assert.ok(roomWrites.length >= 2)
-  assert.ok(roomWrites.every((payload) => !payload.includes(privateText)))
-  await host.reload()
-  await button(host, 'Chat with Nova').click()
-  await host.getByText(privateText).waitFor()
+  const client = await session('client', 390, 844)
+  const lead = await session('lead', 1440, 900)
+  assert.equal(await button(client, 'Reset demo').count(), 0)
+  assert.equal(await lead.getByLabel('Ask for a change').count(), 0)
+  await client.getByLabel('Ask for a change').fill('Make the headline bigger')
+  await button(client, 'Send request').tap()
+  await lead.locator('.review-panel').getByText(/^Needs a human:/).waitFor()
+  assert.equal(await button(lead, 'Approve & build').count(), 0)
+
+  const request = 'Open Sundays from 09:00 to 14:00 and add a Reserve a table button'
+  await client.getByLabel('Ask for a change').fill(request)
+  await button(client, 'Send request').tap()
+  await lead.getByText(request, { exact: true }).waitFor()
+  const hours = lead.getByLabel('Sunday hours')
+  assert.equal(await hours.inputValue(), '09:00–14:00')
+  await hours.fill('09:00-13:00')
+  await button(lead, 'Save hours').click()
+  await lead.getByText('Sunday: 09:00–13:00', { exact: true }).waitFor()
+  await hours.fill('09:00–14:00')
+  await button(lead, 'Approve & build').click()
+
+  const row = sunday(client, 1)
+  await row.getByText('09:00–14:00').waitFor()
+  assert.equal(await client.locator('iframe').getAttribute('sandbox'), 'allow-same-origin')
+  await button(client, 'Add pin').tap()
+  // The overlay and iframe share an origin. Measure the live row, not a hardcoded screen position.
+  const position = await row.getByText('Sunday', { exact: true }).evaluate((cell) => {
+    const box = cell.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  await client.locator('.pin-overlay').tap({ position })
+  await client.getByText('v1 · Sunday', { exact: true }).waitFor()
+  await client.getByLabel('Pin comment').fill('Close at 16:00 instead.')
+  await button(client, 'Post pin').tap()
+  await lead.getByText('Close at 16:00 instead.', { exact: true }).waitFor()
+  await button(lead, 'Send to agents').click()
+
+  await sunday(client, 2).getByText('09:00–16:00').waitFor()
+  await client.getByText('Sunday closing time · 14:00 → 16:00').waitFor()
+  await client.getByText(/replaced by C/).waitFor()
+  await client.getByText('resolved in v2 ✓').waitFor()
+  assert.equal(await client.locator('.ledger [aria-label="pass"]').count(), 4)
+  await button(lead, 'Before / after').click()
+  await sunday(lead, 1).getByText('09:00–14:00').waitFor()
+  await sunday(lead, 2).getByText('09:00–16:00').waitFor()
+  const preview = client.frameLocator('iframe[title="v2"]')
+  await preview.getByRole('link', { name: 'Reserve a table' }).tap()
+  await preview.locator('#booking').waitFor()
+  await client.waitForFunction(() => document.querySelector('.pv-window').scrollTop > 0)
+  await client.getByLabel('Preview version').selectOption('1')
+  await sunday(client, 1).getByText('09:00–14:00').waitFor()
+  assert.ok(await button(client, 'Approve v1').isDisabled())
+  await client.getByRole('button', { name: /Review latest version/ }).tap()
+  await button(client, 'Approve v2').tap()
+  await lead.getByText('Signed off', { exact: true }).waitFor()
+  assert.ok(await button(client, 'Approved v2').isDisabled())
+
+  await button(lead, 'Project board').click()
+  await lead.getByRole('region', { name: 'Done' }).getByRole('button', { name: /v2/ }).click()
+  await button(lead, 'Activity').click()
+  const log = await lead.getByRole('log').innerText()
+  assert.match(log, /\[offline template\]/)
+  assert.match(log, /Approved v2/)
+  await button(lead, 'Reset demo').click()
+  await button(lead.getByRole('dialog'), 'Reset demo').click()
+  await sunday(client, 0).getByText('Closed').waitFor()
+  assert.equal(await client.getByLabel('Preview version').locator('option').count(), 1)
+  // The unchanged-weekdays check blocks this edit. Retrying must keep the original version.
+  await client.getByLabel('Ask for a change').fill('Open Monday from 07:00 to 15:00')
+  await button(client, 'Send request').tap()
+  await button(lead, 'Approve & build').click()
+  await lead.locator('.warning').getByText(/Monday changed/).waitFor()
+  await button(lead, 'Retry').click()
+  await button(lead, 'Retry').waitFor()
+  assert.equal(await client.getByLabel('Preview version').inputValue(), '0')
   assert.deepEqual(errors, [])
-  console.log(
-    'Passed: shared link, two independent identities, two-way chat, attachment validation, download, deletion and reload.',
-  )
+  console.log('Passed live mobile client and desktop lead flow through approval and reset.')
 } finally {
-  await browser.close()
+  await browser?.close()
+  if (server?.kill()) await once(server, 'exit')
+  await rm(root, { force: true, recursive: true, maxRetries: 3 })
 }
