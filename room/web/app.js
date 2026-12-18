@@ -107,7 +107,7 @@ function render(state) {
   $('#model').textContent = R.model === 'offline template' ? 'offline template' : `Grok · ${R.model}`;
   const other = ROLE === 'client' ? 'lead' : 'client';
   $('#switch').textContent = `Open ${other} view ↗`;
-  $('#switch').href = `/room/${ROOM}?as=${other}`;
+  $('#switch').href = location.pathname === '/plain' ? `/plain?as=${other}` : `/room/${ROOM}?as=${other}`;
   $('#switch').target = '_blank';
 
   // versions
